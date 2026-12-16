@@ -11,6 +11,14 @@ app.use((req, res, next) => {
   if (req.url.startsWith('/api/')) req.url = req.url.slice(4);
   next();
 });
+let dbPromise;
+app.use(async (req, res, next) => {
+  if (mongoose.connection.readyState !== 1) {
+    dbPromise = dbPromise || mongoose.connect(process.env.MONGO_URI);
+    try { await dbPromise; } catch (e) { console.error(e); }
+  }
+  next();
+});
 
 const memoryTodos = new Map();
 const mongoIsReady = () => mongoose.connection.readyState === 1;
