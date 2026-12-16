@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import Create from './create'
 
-const API_URL = 'http://localhost:5000'
+const API_URL = import.meta.env.PROD ? '/api' : 'http://localhost:5000'
 
 function Home() {
   const [todos, setTodos] = useState([])
