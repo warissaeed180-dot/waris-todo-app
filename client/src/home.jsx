@@ -6,7 +6,6 @@ const authHeaders = () => ({
   'Content-Type': 'application/json',
   Authorization: `Bearer ${localStorage.getItem('token')}`,
 })
-
 function Home({ user, onLogout }) {
   const [todos, setTodos] = useState([])
   const [editingId, setEditingId] = useState(null)
@@ -19,7 +18,6 @@ function Home({ user, onLogout }) {
   useEffect(() => {
     fetchTodos()
   }, [])
-
   const fetchTodos = async (pageNumber = page) => {
     try {
       const response = await fetch(`${API_URL}/todos?page=${pageNumber}&limit=5`, {
@@ -76,7 +74,6 @@ function Home({ user, onLogout }) {
       console.error(error)
     }
   }
-
   const deleteTodo = async (id) => {
     try {
       const response = await fetch(`${API_URL}/delete/${id}`, {
@@ -89,13 +86,11 @@ function Home({ user, onLogout }) {
       console.error(error)
     }
   }
-
   const startEditing = (todo) => {
     setEditingId(todo._id)
     setEditTitle(todo.title)
     setEditDescription(todo.description || '')
   }
-
   const toggleTodo = async (todo, checked) => {
     const status = checked ? 'completed' : 'in-progress'
     setTogglingId(todo._id)
@@ -117,7 +112,6 @@ function Home({ user, onLogout }) {
     })
     setTogglingId(null)
   }
-
   return (
     <main className="todo-app">
 <div className="top-bar">
@@ -136,13 +130,13 @@ function Home({ user, onLogout }) {
     </button>
   </div>
 </div>
-      <h1>Your Todo List</h1>
-      <Create onAdd={addTodo} />
+<h1>Your Todo List</h1>
+ <Create onAdd={addTodo} />
 
-      {todos.length === 0 ? (
-        <h2 className="empty-state">No Record</h2>
-      ) : (
-        todos.map((todo) => (
+{todos.length === 0 ? (
+<h2 className="empty-state">No Record</h2>
+) : (
+todos.map((todo) => (
           <div className="todo-item" key={todo._id}>
             {togglingId === todo._id ? (
               <span className="spinner"></span>
@@ -158,7 +152,7 @@ function Home({ user, onLogout }) {
               <div className="todo-text">
                 <input
                   type="text"
-                  className="edit-input"
+       className="edit-input"
                   value={editTitle}
                   onChange={(event) => setEditTitle(event.target.value)}
                   onKeyDown={(event) => {
@@ -219,7 +213,6 @@ function Home({ user, onLogout }) {
           </div>
         ))
       )}
-
       <div className="pagination">
         <button
           type="button"
@@ -234,10 +227,10 @@ function Home({ user, onLogout }) {
           disabled={page === totalPages}
           onClick={() => fetchTodos(page + 1)}
         >
-          Next
-        </button>
-      </div>
-    </main>
-  )
+Next
+</button>
+</div>
+</main>
+)
 }
 export default Home

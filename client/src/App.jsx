@@ -8,22 +8,18 @@ function App() {
     const savedUser = localStorage.getItem('user')
     return savedUser ? JSON.parse(savedUser) : null
   })
-
   const handleLogout = () => {
     localStorage.removeItem('token')
     localStorage.removeItem('user')
     setUser(null)
   }
-
   if (!user) {
     return <Auth onLogin={setUser} />
   }
-
   return (
     <div>
       <Home user={user} onLogout={handleLogout} />
     </div>
   )
 }
-
 export default App
