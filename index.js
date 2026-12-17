@@ -3,6 +3,10 @@ const express = require('express');
 const cors = require('cors');
 const mongoose = require('mongoose');
 const Todo = require('./model/todo');
+const User = require('./model/user');
+const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
+const JWT_SECRET = process.env.JWT_SECRET;
 
 const app = express();
 app.use(cors());
@@ -39,30 +43,84 @@ const memoryTodo = (title, description, priority, status) => ({
 app.get('/', (req, res) => {
   res.json({ message: 'Todo API is running' });
 });
+const auth = (req, res, next) => {
+  const header = req.headers.authorization;
+  if (!header) {
+    return res.status(401).json({ message: 'Login required' });
+  }
+  try {
+    const token = header.split(' ')[1];
+    const decoded = jwt.verify(token, JWT_SECRET);
+    req.userId = decoded.id;
+    next();
+  } catch (error) {
+    return res.status(401).json({ message: 'Invalid token' });
+  }
+};
 
-app.get('/todos', async (req, res) => {
+app.post('/signup', async (req, res) => {
+  try {
+    const name = req.body.name?.trim();
+    const email = req.body.email?.trim().toLowerCase();
+    const password = req.body.password;
+    if (!name || !email || !password) {
+      return res.status(400).json({ message: 'Name, email and password are required' });
+    }
+    const existingUser = await User.findOne({ email });
+    if (existingUser) {
+      return res.status(400).json({ message: 'Email already registered' });
+    }
+    const hashedPassword = await bcrypt.hash(password, 10);
+    const user = await User.create({ name, email, password: hashedPassword });
+    const token = jwt.sign({ id: user._id }, JWT_SECRET, { expiresIn: '7d' });
+    res.status(201).json({ token, user: { id: user._id, name: user.name, email: user.email } });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ message: error.message });
+  }
+});
+app.post('/login', async (req, res) => {
+  try {
+    const email = req.body.email?.trim().toLowerCase();
+    const password = req.body.password;
+    if (!email || !password) {
+      return res.status(400).json({ message: 'Email and password are required' });
+    }
+    const user = await User.findOne({ email });
+    if (!user) {
+      return res.status(400).json({ message: 'Invalid email or password' });
+    }
+    const isMatch = await bcrypt.compare(password, user.password);
+    if (!isMatch) {
+      return res.status(400).json({ message: 'Invalid email or password' });
+    }
+    const token = jwt.sign({ id: user._id }, JWT_SECRET, { expiresIn: '7d' });
+    res.json({ token, user: { id: user._id, name: user.name, email: user.email } });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ message: error.message });
+  }
+});
+
+app.get('/todos', auth, async (req, res) => {
   try {
     const page = parseInt(req.query.page) || 1;
     const limit = parseInt(req.query.limit) || 10;
     const skip = (page - 1) * limit;
 
-    if (!mongoIsReady()) {
-      const all = [...memoryTodos.values()].sort(
-        (first, second) => second.createdAt - first.createdAt
-      );
-      return res.json({
-        todos: all.slice(skip, skip + limit),
-        totalTodos: all.length,
-        totalPages: Math.ceil(all.length / limit),
-        currentPage: page
-      });
-    }
-
-    const totalTodos = await Todo.countDocuments();
-    const todos = await Todo.find()
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(limit);
+const order = { high: 0, normal: 1, low: 2 };
+let all;
+if (!mongoIsReady()) {
+  all = [...memoryTodos.values()];
+} else {
+ all = await Todo.find({ user: req.userId }).lean();
+}
+all.sort((a, b) =>
+ ((order[a.priority] ?? 1) - (order[b.priority] ?? 1)) ||
+  (new Date(b.createdAt) - new Date(a.createdAt))
+);
+const totalTodos = all.length;
+const todos = all.slice(skip, skip + limit);
 
     res.json({
       todos,
@@ -76,7 +134,7 @@ app.get('/todos', async (req, res) => {
   }
 });
 
-app.post('/add', async (req, res) => {
+app.post('/add', auth, async (req, res) => {
   try {
     const title = req.body.title?.trim();
     const description = req.body.description?.trim() || '';
@@ -93,7 +151,7 @@ app.post('/add', async (req, res) => {
       return res.status(201).json(todo);
     }
 
-    const todo = await Todo.create({ title, description, priority, status });
+   const todo = await Todo.create({ title, description, priority, status, user: req.userId });
     res.status(201).json(todo);
   } catch (error) {
     console.error(error);
@@ -101,12 +159,13 @@ app.post('/add', async (req, res) => {
   }
 });
 
-app.put('/update/:id', async (req, res) => {
+app.put('/update/:id', auth, async (req, res) => {
   try {
     const title = req.body.title?.trim();
     const description = req.body.description?.trim() || '';
     const priority = req.body.priority;
     const status = req.body.status;
+    const completed = req.body.completed;
 
     if (!title) {
       return res.status(400).json({ message: 'Title is required' });
@@ -123,6 +182,7 @@ app.put('/update/:id', async (req, res) => {
         description,
         priority: priority || todo.priority,
         status: status || todo.status,
+        completed: typeof completed === 'boolean' ? completed : todo.completed,
         updatedAt: new Date()
       };
       memoryTodos.set(req.params.id, updatedTodo);
@@ -132,6 +192,7 @@ app.put('/update/:id', async (req, res) => {
     const updateData = { title, description };
     if (priority) updateData.priority = priority;
     if (status) updateData.status = status;
+    if (typeof completed === 'boolean') updateData.completed = completed;
 
     const todo = await Todo.findByIdAndUpdate(
       req.params.id,
@@ -149,8 +210,7 @@ app.put('/update/:id', async (req, res) => {
     res.status(500).json({ message: error.message });
   }
 });
-
-app.delete('/delete/:id', async (req, res) => {
+app.delete('/delete/:id', auth, async (req, res) => {
   try {
     if (!mongoIsReady()) {
       if (!memoryTodos.has(req.params.id)) {
